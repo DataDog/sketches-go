@@ -36,17 +36,19 @@ type CubicallyInterpolatedMapping struct {
 }
 
 func NewCubicallyInterpolatedMapping(relativeAccuracy float64) (*CubicallyInterpolatedMapping, error) {
-	if relativeAccuracy <= 0 || relativeAccuracy >= 1 {
+	if !(relativeAccuracy > 0 && relativeAccuracy < 1) {
 		return nil, errors.New("The relative accuracy must be between 0 and 1.")
 	}
 	gamma := math.Pow((1+relativeAccuracy)/(1-relativeAccuracy), 10*math.Ln2/7) // > 1
-	m, _ := NewCubicallyInterpolatedMappingWithGamma(gamma, 0)
-	return m, nil
+	return NewCubicallyInterpolatedMappingWithGamma(gamma, 0)
 }
 
 func NewCubicallyInterpolatedMappingWithGamma(gamma, indexOffset float64) (*CubicallyInterpolatedMapping, error) {
-	if gamma <= 1 {
-		return nil, errors.New("Gamma must be greater than 1.")
+	if !(gamma > 1) || math.IsInf(gamma, 1) {
+		return nil, errors.New("Gamma must be finite and greater than 1.")
+	}
+	if math.IsNaN(indexOffset) || math.IsInf(indexOffset, 0) {
+		return nil, errors.New("The index offset must be finite.")
 	}
 	multiplier := 1 / math.Log2(gamma)
 	adjustedGamma := math.Pow(gamma, 7/(10*math.Ln2))
