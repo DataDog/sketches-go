@@ -28,18 +28,20 @@ type LinearlyInterpolatedMapping struct {
 }
 
 func NewLinearlyInterpolatedMapping(relativeAccuracy float64) (*LinearlyInterpolatedMapping, error) {
-	if relativeAccuracy <= 0 || relativeAccuracy >= 1 {
+	if !(relativeAccuracy > 0 && relativeAccuracy < 1) {
 		return nil, errors.New("The relative accuracy must be between 0 and 1.")
 	}
 	gamma := math.Pow((1+relativeAccuracy)/(1-relativeAccuracy), math.Ln2) // > 1
 	indexOffset := 1 / math.Log2(gamma)                                    // for backward compatibility
-	m, _ := NewLinearlyInterpolatedMappingWithGamma(gamma, indexOffset)
-	return m, nil
+	return NewLinearlyInterpolatedMappingWithGamma(gamma, indexOffset)
 }
 
 func NewLinearlyInterpolatedMappingWithGamma(gamma, indexOffset float64) (*LinearlyInterpolatedMapping, error) {
-	if gamma <= 1 {
-		return nil, errors.New("Gamma must be greater than 1.")
+	if !(gamma > 1) || math.IsInf(gamma, 1) {
+		return nil, errors.New("Gamma must be finite and greater than 1.")
+	}
+	if math.IsNaN(indexOffset) || math.IsInf(indexOffset, 0) {
+		return nil, errors.New("The index offset must be finite.")
 	}
 	multiplier := 1 / math.Log2(gamma)
 	adjustedGamma := math.Pow(gamma, 1/math.Ln2)

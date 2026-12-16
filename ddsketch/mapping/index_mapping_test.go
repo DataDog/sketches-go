@@ -134,3 +134,34 @@ func TestEncodeDecodeEquality(t *testing.T) {
 		})
 	}
 }
+
+func TestInvalidRelativeAccuracy(t *testing.T) {
+	for _, testCase := range testCases {
+		// NaN fails every comparison, and accuracies this small round gamma down to 1.
+		for _, relativeAccuracy := range []float64{math.NaN(), 0, 1, 1e-17, 1e-300} {
+			m, err := testCase.fromRelativeAccuracy(relativeAccuracy)
+			assert.Error(t, err, "%s: relative accuracy %v", testCase.name, relativeAccuracy)
+			assert.Nil(t, m, "%s: relative accuracy %v", testCase.name, relativeAccuracy)
+		}
+	}
+}
+
+func TestInvalidGammaOrIndexOffset(t *testing.T) {
+	constructors := map[string]func(gamma, indexOffset float64) (IndexMapping, error){
+		"Logarithmic":           func(g, o float64) (IndexMapping, error) { return NewLogarithmicMappingWithGamma(g, o) },
+		"LinearlyInterpolated":  func(g, o float64) (IndexMapping, error) { return NewLinearlyInterpolatedMappingWithGamma(g, o) },
+		"CubicallyInterpolated": func(g, o float64) (IndexMapping, error) { return NewCubicallyInterpolatedMappingWithGamma(g, o) },
+	}
+	for name, newMapping := range constructors {
+		for _, params := range [][2]float64{
+			{math.NaN(), 0},
+			{math.Inf(1), 0},
+			{1.02, math.NaN()},
+			{1.02, math.Inf(1)},
+			{1.02, math.Inf(-1)},
+		} {
+			_, err := newMapping(params[0], params[1])
+			assert.Error(t, err, "%s: gamma %v, index offset %v", name, params[0], params[1])
+		}
+	}
+}
