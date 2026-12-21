@@ -501,6 +501,30 @@ func TestNaNQuantile(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestDecodeExactIntoPlainSketch(t *testing.T) {
+	for _, weight := range []float64{1, 0.5, math.Pi} {
+		source, err := NewDefaultDDSketchWithExactSummaryStatistics(0.01)
+		require.NoError(t, err)
+		for _, value := range []float64{-2, 0, 7} {
+			require.NoError(t, source.AddWithCount(value, weight))
+		}
+
+		var encoded []byte
+		source.Encode(&encoded, false)
+		decoded, err := DecodeDDSketch(encoded, store.DenseStoreConstructor, nil)
+		require.NoError(t, err)
+		require.Equal(t, source.GetCount(), decoded.GetCount())
+		require.Equal(t, weight, decoded.GetZeroCount())
+
+		// Merge another batch using the mapping read from the first one.
+		encoded = encoded[:0]
+		source.Encode(&encoded, true)
+		require.NoError(t, decoded.DecodeAndMergeWith(encoded))
+		require.Equal(t, 2*source.GetCount(), decoded.GetCount())
+		require.Equal(t, 2*weight, decoded.GetZeroCount())
+	}
+}
+
 func TestDecodingErrors(t *testing.T) {
 	mapping1, _ := mapping.NewCubicallyInterpolatedMappingWithGamma(1.02, 0)
 	mapping2, _ := mapping.NewCubicallyInterpolatedMappingWithGamma(1.04, 0)
@@ -538,7 +562,7 @@ func TestDecodingErrors(t *testing.T) {
 		sketch.Add(0)
 		encoded := &[]byte{}
 		sketch.Encode(encoded, false)
-		decoded, err := DecodeDDSketchWithExactSummaryStatistics(*encoded, storeProvider, nil)
+		decoded, err := DecodeDDSketch(*encoded, storeProvider, nil)
 		assert.Nil(t, err)
 		assert.Equal(t, 1.0, decoded.GetCount())
 	}
