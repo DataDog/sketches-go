@@ -415,7 +415,11 @@ func DecodeDDSketch(b []byte, storeProvider store.Provider, indexMapping mapping
 func (s *DDSketch) DecodeAndMergeWith(bb []byte) error {
 	return s.decodeAndMergeWith(bb, func(b *[]byte, flag enc.Flag) error {
 		switch flag {
-		case enc.FlagCount, enc.FlagSum, enc.FlagMin, enc.FlagMax:
+		case enc.FlagCount:
+			// The exact count is a varfloat, unlike the fixed-width sum and extrema.
+			_, err := enc.DecodeVarfloat64(b)
+			return err
+		case enc.FlagSum, enc.FlagMin, enc.FlagMax:
 			// Exact summary stats are ignored.
 			if len(*b) < 8 {
 				return io.EOF
