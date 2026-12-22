@@ -419,6 +419,20 @@ func TestChangeMapping(t *testing.T) {
 	}
 }
 
+func TestFractionalTotalCountQuantiles(t *testing.T) {
+	for _, tc := range testCases {
+		for _, value := range []float64{42, 0, -42} {
+			s := tc.sketch()
+			require.NoError(t, s.AddWithCount(value, 0.5))
+			for _, q := range testQuantiles {
+				got, err := s.GetValueAtQuantile(q)
+				require.NoError(t, err)
+				assert.InDelta(t, value, got, math.Abs(value)*s.RelativeAccuracy(), "quantile %v", q)
+			}
+		}
+	}
+}
+
 // TestReweight tests the reweighting of a sketch by a constant.
 func TestReweight(t *testing.T) {
 	m, _ := mapping.NewLogarithmicMapping(0.01)
