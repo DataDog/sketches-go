@@ -382,7 +382,10 @@ func assertEncodeBins(t *testing.T, store Store, normalizedBins []Bin) {
 		assert.Equal(t, errUndefinedMinIndex, minErr, "min index err")
 		assert.Equal(t, errUndefinedMaxIndex, maxErr, "max index err")
 
-		assert.Zero(t, len(store.Bins()))
+		// Wait for the producer to finish before the caller reuses the store.
+		for bin := range store.Bins() {
+			t.Errorf("unexpected bin in empty store: %v", bin)
+		}
 	} else {
 		assert.False(t, store.IsEmpty(), "empty")
 		assert.InEpsilon(t, expectedTotalCount, store.TotalCount(), epsilon, "total count")
