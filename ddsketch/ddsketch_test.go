@@ -400,6 +400,38 @@ func TestCopy(t *testing.T) {
 	assert.Equal(t, sketch.GetCount(), copy.GetCount())
 }
 
+func TestChangeMappingNonPositiveScale(t *testing.T) {
+	s, err := NewDefaultDDSketchWithExactSummaryStatistics(0.01)
+	require.NoError(t, err)
+	require.NoError(t, s.AddWithCount(-3, 2))
+	require.NoError(t, s.AddWithCount(0, 0.5))
+	require.NoError(t, s.Add(7))
+
+	m, err := mapping.NewLogarithmicMapping(0.02)
+	require.NoError(t, err)
+	provider := func() store.Store { return store.NewDenseStore() }
+	negated := s.ChangeMapping(m, provider, -2)
+	assert.InDelta(t, 3.5, negated.DDSketch.GetCount(), 1e-12)
+	assert.InDelta(t, 2, negated.GetPositiveValueStore().TotalCount(), 1e-12)
+	assert.InDelta(t, 1, negated.GetNegativeValueStore().TotalCount(), 1e-12)
+	assert.Equal(t, 0.5, negated.GetZeroCount())
+	assert.Equal(t, -2.0, negated.GetSum())
+	min, err := negated.GetMinValue()
+	require.NoError(t, err)
+	assert.Equal(t, -14.0, min)
+	max, err := negated.GetMaxValue()
+	require.NoError(t, err)
+	assert.Equal(t, 6.0, max)
+
+	zero := s.ChangeMapping(m, provider, 0)
+	assert.Equal(t, 3.5, zero.GetZeroCount())
+	assert.Equal(t, zero.GetCount(), zero.DDSketch.GetCount())
+	assert.True(t, zero.GetPositiveValueStore().IsEmpty())
+	assert.True(t, zero.GetNegativeValueStore().IsEmpty())
+	assert.Equal(t, 0.5, s.GetZeroCount())
+	assert.Equal(t, 1.0, s.GetSum())
+}
+
 // TestChangeMapping tests the change of mapping of a DDSketch.
 func TestChangeMapping(t *testing.T) {
 	sketch, _ := LogCollapsingLowestDenseDDSketch(0.01, 2000)
