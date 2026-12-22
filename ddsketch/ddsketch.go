@@ -179,6 +179,9 @@ func (s *DDSketch) GetValueAtQuantile(quantile float64) (float64, error) {
 	// function, depending on the architecture and whether FMA operations are used or not by the
 	// compiler.
 	rank := float64(quantile * (count - 1))
+	// A non-empty sketch can have total weight below one. In that case
+	// even a positive quantile must start at rank zero.
+	rank = max(rank, 0)
 
 	negativeValueCount := s.negativeValueStore.TotalCount()
 	if rank < negativeValueCount {
