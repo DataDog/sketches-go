@@ -488,9 +488,18 @@ func (s *DDSketch) ChangeMapping(newMapping mapping.IndexMapping, positiveStore 
 	if scaleFactor == 1 && s.IndexMapping.Equals(newMapping) {
 		return s.Copy()
 	}
+	newSketch := NewDDSketch(newMapping, positiveStore, negativeStore)
+	if scaleFactor == 0 {
+		newSketch.zeroCount = s.GetCount()
+		return newSketch
+	}
+	// The stores index magnitudes. Negation swaps their destinations.
+	if scaleFactor < 0 {
+		positiveStore, negativeStore = negativeStore, positiveStore
+		scaleFactor = -scaleFactor
+	}
 	changeStoreMapping(s.IndexMapping, newMapping, s.positiveValueStore, positiveStore, scaleFactor)
 	changeStoreMapping(s.IndexMapping, newMapping, s.negativeValueStore, negativeStore, scaleFactor)
-	newSketch := NewDDSketch(newMapping, positiveStore, negativeStore)
 	newSketch.zeroCount = s.zeroCount
 	return newSketch
 }
