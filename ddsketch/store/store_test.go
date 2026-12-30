@@ -485,6 +485,25 @@ func TestNegativeRank(t *testing.T) {
 	}
 }
 
+func TestDenseStoreChoosesSmallerEncoding(t *testing.T) {
+	for _, indexes := range [][]int{{8192, 8193, 8194}, {-8195, -8194, -8193}, {8192, 8200}} {
+		s := NewDenseStore()
+		for _, index := range indexes {
+			s.Add(index)
+		}
+
+		var encoded, dense, sparse []byte
+		s.Encode(&encoded, enc.FlagTypePositiveStore)
+		s.encodeDensely(&dense, enc.FlagTypePositiveStore, uint64(s.maxIndex-s.minIndex+1))
+		s.encodeSparsely(&sparse, enc.FlagTypePositiveStore, uint64(len(indexes)))
+		assert.Len(t, encoded, min(len(dense), len(sparse)), "indexes %v", indexes)
+
+		decoded := NewDenseStore()
+		decodeBins(t, decoded, encoded)
+		assert.Equal(t, s.ToProto(), decoded.ToProto())
+	}
+}
+
 func TestDenseBins(t *testing.T) {
 	nTests := 100
 	f := fuzz.New().NilChance(0).NumElements(10, 1000)
