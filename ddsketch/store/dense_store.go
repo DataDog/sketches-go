@@ -298,7 +298,8 @@ func (s *DenseStore) Encode(b *[]byte, t enc.FlagType) {
 	sparseEncodingSize := 0
 	numNonEmptyBins := uint64(0)
 
-	previousIndex := s.minIndex
+	// encodeSparsely writes the first delta relative to zero.
+	previousIndex := 0
 	for index := s.minIndex; index <= s.maxIndex; index++ {
 		count := s.bins[index-s.offset]
 		countVarFloat64Size := enc.Varfloat64Size(count)
