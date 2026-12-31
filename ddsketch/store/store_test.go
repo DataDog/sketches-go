@@ -950,13 +950,26 @@ func TestBufferedPaginatedCompactionMixedPages(t *testing.T) {
 }
 
 func BenchmarkBufferedPaginatedCompaction(b *testing.B) {
-	for _, pages := range []int{16, 128, 512} {
-		b.Run(fmt.Sprintf("%d_pages", pages), func(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		pages int
+		dense bool
+	}{
+		{"sparse", 512, false},
+		{"dense_16", 16, true},
+		{"dense_128", 128, true},
+		{"dense_512", 512, true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
 			store := NewBufferedPaginatedStore()
 			pageLen := 1 << store.pageLenLog2
+			perPage := 1
+			if tc.dense {
+				perPage = pageLen * float64size / bufferEntrySize
+			}
 			var indexes []int
-			for page := 0; page < pages; page++ {
-				for i := 0; i < pageLen*float64size/bufferEntrySize; i++ {
+			for page := 0; page < tc.pages; page++ {
+				for i := 0; i < perPage; i++ {
 					indexes = append(indexes, page*pageLen+i%pageLen)
 				}
 			}

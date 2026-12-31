@@ -146,9 +146,9 @@ func (s *BufferedPaginatedStore) compact() {
 
 	s.sortBuffer()
 
-	// Keep sparse groups at the front instead of shifting the entire tail
-	// each time a group moves into a page.
-	kept := 0
+	// Move each run of sparse indexes at most once, instead of shifting
+	// the entire tail every time a group moves into a page.
+	kept, runStart := 0, 0
 	for bufferPos := 0; bufferPos < len(s.buffer); {
 		bufferPageStart := bufferPos
 		pageIndex := s.pageIndex(s.buffer[bufferPageStart])
@@ -170,11 +170,14 @@ func (s *BufferedPaginatedStore) compact() {
 			for _, index := range s.buffer[bufferPageStart:bufferPageEnd] {
 				newPage[s.lineIndex(index)]++
 			}
-		} else {
-			kept += copy(s.buffer[kept:], s.buffer[bufferPageStart:bufferPageEnd])
+			kept += copy(s.buffer[kept:], s.buffer[runStart:bufferPageStart])
+			runStart = bufferPageEnd
 		}
 	}
-	s.buffer = s.buffer[:kept]
+	if runStart > 0 {
+		kept += copy(s.buffer[kept:], s.buffer[runStart:])
+		s.buffer = s.buffer[:kept]
+	}
 	s.bufferCompactionTriggerLen = len(s.buffer) + pageLen
 }
 
