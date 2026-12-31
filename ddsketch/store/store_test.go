@@ -932,6 +932,57 @@ func TestBufferedPaginatedCompactionDensity(t *testing.T) {
 	}
 }
 
+func TestBufferedPaginatedCompactionMixedPages(t *testing.T) {
+	store := NewBufferedPaginatedStore()
+	pageLen := 1 << store.pageLenLog2
+	denseCount := pageLen * float64size / bufferEntrySize
+	store.buffer = append(store.buffer, pageLen, -pageLen, pageLen, 3*pageLen)
+	for i := 0; i < denseCount; i++ {
+		store.buffer = append(store.buffer, 0, 2*pageLen)
+	}
+
+	store.compact()
+	assert.Equal(t, []int{-pageLen, pageLen, pageLen, 3 * pageLen}, store.buffer)
+	assert.Equal(t, map[int32]float64{
+		int32(-pageLen): 1, 0: float64(denseCount), int32(pageLen): 2,
+		int32(2 * pageLen): float64(denseCount), int32(3 * pageLen): 1,
+	}, store.ToProto().BinCounts)
+}
+
+func BenchmarkBufferedPaginatedCompaction(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		pages int
+		dense bool
+	}{
+		{"sparse", 512, false},
+		{"dense_16", 16, true},
+		{"dense_128", 128, true},
+		{"dense_512", 512, true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			store := NewBufferedPaginatedStore()
+			pageLen := 1 << store.pageLenLog2
+			perPage := 1
+			if tc.dense {
+				perPage = pageLen * float64size / bufferEntrySize
+			}
+			var indexes []int
+			for page := 0; page < tc.pages; page++ {
+				for i := 0; i < perPage; i++ {
+					indexes = append(indexes, page*pageLen+i%pageLen)
+				}
+			}
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				store.Clear()
+				store.buffer = append(store.buffer, indexes...)
+				store.compact()
+			}
+		})
+	}
+}
+
 func TestBufferedPaginatedCompactionFew(t *testing.T) {
 	store := NewBufferedPaginatedStore()
 	store.Add(2)
