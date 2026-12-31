@@ -164,11 +164,15 @@ func (s *DDSketch) Clear() {
 // Return the value at the specified quantile. Return a non-nil error if the quantile is invalid
 // or if the sketch is empty.
 func (s *DDSketch) GetValueAtQuantile(quantile float64) (float64, error) {
+	count, negativeValueCount := s.counts()
+	return s.valueAtQuantile(quantile, count, negativeValueCount)
+}
+
+func (s *DDSketch) valueAtQuantile(quantile, count, negativeValueCount float64) (float64, error) {
 	if !(quantile >= 0 && quantile <= 1) {
 		return math.NaN(), errors.New("The quantile must be between 0 and 1.")
 	}
 
-	count := s.GetCount()
 	if count == 0 {
 		return math.NaN(), errEmptySketch
 	}
@@ -180,7 +184,6 @@ func (s *DDSketch) GetValueAtQuantile(quantile float64) (float64, error) {
 	// compiler.
 	rank := float64(quantile * (count - 1))
 
-	negativeValueCount := s.negativeValueStore.TotalCount()
 	if rank < negativeValueCount {
 		return -s.Value(s.negativeValueStore.KeyAtRank(negativeValueCount - 1 - rank)), nil
 	} else if rank < s.zeroCount+negativeValueCount {
@@ -194,8 +197,13 @@ func (s *DDSketch) GetValueAtQuantile(quantile float64) (float64, error) {
 // is invalid or if the sketch is empty.
 func (s *DDSketch) GetValuesAtQuantiles(quantiles []float64) ([]float64, error) {
 	values := make([]float64, len(quantiles))
+	if len(quantiles) == 0 {
+		return values, nil
+	}
+	// TotalCount can visit every bin. The counts are shared by all ranks in this batch.
+	count, negativeValueCount := s.counts()
 	for i, q := range quantiles {
-		val, err := s.GetValueAtQuantile(q)
+		val, err := s.valueAtQuantile(q, count, negativeValueCount)
 		if err != nil {
 			return nil, err
 		}
@@ -206,7 +214,14 @@ func (s *DDSketch) GetValuesAtQuantiles(quantiles []float64) ([]float64, error) 
 
 // Return the total number of values that have been added to this sketch.
 func (s *DDSketch) GetCount() float64 {
-	return s.zeroCount + s.positiveValueStore.TotalCount() + s.negativeValueStore.TotalCount()
+	count, _ := s.counts()
+	return count
+}
+
+func (s *DDSketch) counts() (total, negative float64) {
+	positive := s.positiveValueStore.TotalCount()
+	negative = s.negativeValueStore.TotalCount()
+	return s.zeroCount + positive + negative, negative
 }
 
 // GetZeroCount returns the number of zero values that have been added to this sketch.
