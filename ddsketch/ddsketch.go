@@ -751,11 +751,29 @@ func DecodeDDSketchWithExactSummaryStatistics(b []byte, storeProvider store.Prov
 		},
 		summaryStatistics: stat.NewSummaryStatistics(),
 	}
-	err := s.DecodeAndMergeWith(b)
+	err := s.decodeAndMerge(b)
 	return s, err
 }
 
 func (s *DDSketchWithExactSummaryStatistics) DecodeAndMergeWith(bb []byte) error {
+	// Encode writes the count first for non-empty exact sketches. Otherwise
+	// validate the incoming sketch separately so an existing count cannot
+	// mask missing statistics. The mapping may precede a valid count.
+	if !s.IsEmpty() && len(bb) > 0 {
+		header := bb
+		first, _ := enc.DecodeFlag(&header)
+		if first != enc.FlagCount {
+			incoming, err := DecodeDDSketchWithExactSummaryStatistics(bb, store.DefaultProvider, s.IndexMapping)
+			if err != nil || incoming.IsEmpty() {
+				return err
+			}
+			return s.MergeWith(incoming)
+		}
+	}
+	return s.decodeAndMerge(bb)
+}
+
+func (s *DDSketchWithExactSummaryStatistics) decodeAndMerge(bb []byte) error {
 	err := s.DDSketch.decodeAndMergeWith(bb, func(b *[]byte, flag enc.Flag) error {
 		switch flag {
 		case enc.FlagCount:

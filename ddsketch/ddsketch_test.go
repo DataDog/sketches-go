@@ -552,6 +552,39 @@ func TestDecodingErrors(t *testing.T) {
 	}
 }
 
+func TestDecodeAndMergeRequiresIncomingSummary(t *testing.T) {
+	receiver, err := NewDefaultDDSketchWithExactSummaryStatistics(0.01)
+	require.NoError(t, err)
+	require.NoError(t, receiver.Add(42))
+
+	plain, err := NewDefaultDDSketch(0.01)
+	require.NoError(t, err)
+	var b []byte
+	plain.Encode(&b, false)
+	require.NoError(t, receiver.DecodeAndMergeWith(b)) // Empty sketches have no count.
+
+	for _, value := range []float64{-10, 0, 10} {
+		plain.Clear()
+		require.NoError(t, plain.Add(value))
+		b = b[:0]
+		plain.Encode(&b, true)
+		require.ErrorContains(t, receiver.DecodeAndMergeWith(b), "missing exact summary statistics")
+		require.Equal(t, 1., receiver.GetCount())
+		require.Equal(t, 1., receiver.DDSketch.GetCount())
+	}
+
+	// An exact sketch may have its mapping before its summary.
+	incoming, err := NewDefaultDDSketchWithExactSummaryStatistics(0.01)
+	require.NoError(t, err)
+	require.NoError(t, incoming.Add(7))
+	b = b[:0]
+	incoming.IndexMapping.Encode(&b)
+	incoming.Encode(&b, true)
+	require.NoError(t, receiver.DecodeAndMergeWith(b))
+	require.Equal(t, 2., receiver.GetCount())
+	require.Equal(t, 49., receiver.GetSum())
+}
+
 func TestFromData(t *testing.T) {
 	{
 		emptySketch, _ := NewDefaultDDSketch(1e-2)
