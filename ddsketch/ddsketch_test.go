@@ -485,6 +485,38 @@ func TestErrors(t *testing.T) {
 	assert.Equal(t, ErrNegativeCount, sketch.AddWithCount(1, -1))
 }
 
+type countTrackingStore struct {
+	store.Store
+	calls int
+}
+
+func (s *countTrackingStore) TotalCount() float64 {
+	s.calls++
+	return s.Store.TotalCount()
+}
+
+func TestQuantileBatchCountsEachStoreOnce(t *testing.T) {
+	m, err := mapping.NewDefaultMapping(0.01)
+	require.NoError(t, err)
+	pos := &countTrackingStore{Store: store.DefaultProvider()}
+	neg := &countTrackingStore{Store: store.DefaultProvider()}
+	s := NewDDSketch(m, pos, neg)
+	for _, v := range []float64{-10, -1, 0, 1, 10} {
+		require.NoError(t, s.Add(v))
+	}
+
+	qs := []float64{1, 0, 0.5, 0.25, 0.75, 1}
+	got, err := s.GetValuesAtQuantiles(qs)
+	require.NoError(t, err)
+	require.Equal(t, 1, pos.calls)
+	require.Equal(t, 1, neg.calls)
+	for i, q := range qs {
+		want, err := s.GetValueAtQuantile(q)
+		require.NoError(t, err)
+		require.Equal(t, want, got[i])
+	}
+}
+
 func TestNaNQuantile(t *testing.T) {
 	sketch, _ := LogUnboundedDenseDDSketch(0.01)
 	require.NoError(t, sketch.Add(0))
@@ -959,6 +991,23 @@ var (
 	sinkBytes  []byte
 	sinkSketch *DDSketch
 )
+
+func BenchmarkGetValuesAtQuantiles(b *testing.B) {
+	s, err := NewDefaultDDSketch(0.01)
+	require.NoError(b, err)
+	for i := 1; i <= 10000; i++ {
+		require.NoError(b, s.Add(float64(i)))
+		require.NoError(b, s.Add(-float64(i)))
+	}
+	qs := []float64{0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := s.GetValuesAtQuantiles(qs); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
 
 func BenchmarkAdd(b *testing.B) {
 	relativeAccuracy := 1e-2
